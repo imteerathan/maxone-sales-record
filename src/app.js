@@ -448,6 +448,9 @@
       return values[key] > 0 ? MaxoneStock.formatUnitTotals(unit) : '';
     });
   }
+  function reportDisplayOptions() {
+    return { quantities: $('showReportQuantities').checked, value: $('showReportValue').checked };
+  }
   function exportExcel() {
     var report = reportRows();
     if (!report) return;
@@ -471,17 +474,21 @@
         reportCell(r.sales_cases), reportCell(r.sales_packs), reportCell(r.sales_loose_bottles)
       ]);
     });
+    var displayOptions = reportDisplayOptions();
     var totalRow = aoa.length + 1;
-    var totalCells = salesTotalCells(rows);
-    aoa.push(['รวมยอดขาย · ยอดขายรวม ' + formatBaht(reportSalesValue(rows)),'','','','','','','','',totalCells[0],totalCells[1],totalCells[2]]);
+    var totalCells = displayOptions.quantities ? salesTotalCells(rows) : ['','',''];
+    var summaryParts = [];
+    if (displayOptions.quantities) summaryParts.push('รวมยอดขาย');
+    if (displayOptions.value) summaryParts.push('ยอดขายรวม ' + formatBaht(reportSalesValue(rows)));
+    if (summaryParts.length) aoa.push([summaryParts.join('  |  '),'','','','','','','','',totalCells[0],totalCells[1],totalCells[2]]);
     var ws = XLSX.utils.aoa_to_sheet(aoa);
     ws['!merges'] = [
       {s:{r:0,c:0},e:{r:0,c:11}}, {s:{r:1,c:0},e:{r:1,c:11}},
       {s:{r:2,c:0},e:{r:3,c:0}}, {s:{r:2,c:1},e:{r:3,c:1}},
       {s:{r:2,c:2},e:{r:2,c:4}}, {s:{r:2,c:5},e:{r:2,c:7}},
-      {s:{r:2,c:8},e:{r:3,c:8}}, {s:{r:2,c:9},e:{r:2,c:11}},
-      {s:{r:totalRow-1,c:0},e:{r:totalRow-1,c:8}}
+      {s:{r:2,c:8},e:{r:3,c:8}}, {s:{r:2,c:9},e:{r:2,c:11}}
     ];
+    if (summaryParts.length) ws['!merges'].push({s:{r:totalRow-1,c:0},e:{r:totalRow-1,c:displayOptions.quantities?8:11}});
     ws['!cols'] = [{wch:18.6},{wch:53.3},{wch:13},{wch:13},{wch:13},{wch:13},{wch:13},{wch:13},{wch:17.5},{wch:13},{wch:13},{wch:13}];
     ws['!rows'] = [{hpt:27},{hpt:27},{hpt:27},{hpt:27}].concat(rows.map(function(){return {hpt:23.25};}),[{hpt:31.5}]);
     ws['!pageSetup'] = { paperSize: 9, orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
@@ -504,9 +511,9 @@
     var totalStyle={font:{name:'Segoe UI',sz:18,bold:true},alignment:{horizontal:'center',vertical:'center'},border:border};
     styleRange(0,0,0,11,titleStyle); styleRange(1,1,0,11,teamStyle);
     styleRange(2,3,0,11,headBlue); styleRange(3,3,2,7,subBlue); styleRange(3,3,9,11,subBlue);
-    styleRange(4,totalRow-2,0,11,dataStyle);
-    for(var rr=4;rr<totalRow-1;rr++) ws['B'+(rr+1)].s=shopStyle;
-    styleRange(totalRow-1,totalRow-1,0,11,totalStyle);
+    styleRange(4,rows.length+3,0,11,dataStyle);
+    for(var rr=4;rr<rows.length+4;rr++) ws['B'+(rr+1)].s=shopStyle;
+    if (summaryParts.length) styleRange(totalRow-1,totalRow-1,0,11,totalStyle);
     for(var dr=5;dr<=rows.length+4;dr++){ if(ws['A'+dr]) ws['A'+dr].z='d/m/yyyy'; if(ws['I'+dr]) ws['I'+dr].z='d/m/yyyy'; }
     var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'สรุปยอดขาย');
     XLSX.writeFile(wb,'MAXONE_Sales_'+report.from+'_to_'+report.to+'.xlsx',{cellStyles:true});
@@ -528,7 +535,12 @@
         reportCell(r.sales_cases),reportCell(r.sales_packs),reportCell(r.sales_loose_bottles)];
       return '<tr>'+cells.map(function(v){return '<td>'+escapeHtml(v)+'</td>';}).join('')+'</tr>';
     }).join('');
-    var totals=salesTotalCells(rows);
+    var displayOptions=reportDisplayOptions();
+    var totals=displayOptions.quantities?salesTotalCells(rows):['','',''];
+    var summaryParts=[];
+    if(displayOptions.quantities) summaryParts.push('รวมยอดขาย');
+    if(displayOptions.value) summaryParts.push('ยอดขายรวม '+formatBaht(reportSalesValue(rows)));
+    var summaryFooter=summaryParts.length?'<tfoot><tr><td colspan="'+(displayOptions.quantities?'9':'12')+'">'+escapeHtml(summaryParts.join('  |  '))+'</td>'+(displayOptions.quantities?'<td>'+escapeHtml(totals[0])+'</td><td>'+escapeHtml(totals[1])+'</td><td>'+escapeHtml(totals[2])+'</td>':'')+'</tr></tfoot>':'';
     var host=document.createElement('div');
     host.setAttribute('aria-hidden','true');
     /* Keep the capture target inside the viewport. html2canvas can return a
@@ -546,7 +558,7 @@
       '<table><colgroup><col class="a"><col class="b"><col class="c"><col class="d"><col class="e"><col class="f"><col class="g"><col class="h"><col class="i"><col class="j"><col class="k"><col class="l"></colgroup>'+
       '<thead><tr><th rowspan="2">วัน-เดือน-ปี</th><th rowspan="2">ชื่อร้าน/จังหวัด</th><th colspan="3">Stock ตั้งต้น</th><th colspan="3">สต๊อกคงเหลือ</th><th rowspan="2">วันหมดอายุ</th><th colspan="3">ยอดขาย</th></tr>'+
       '<tr class="sub"><th>ลัง</th><th>แพ็ค</th><th>ขวด</th><th>ลัง</th><th>แพ็ค</th><th>ขวด</th><th>ลัง</th><th>แพ็ค</th><th>ขวด</th></tr></thead><tbody>'+body+'</tbody>'+
-      '<tfoot><tr><td colspan="12">รวมยอดขาย '+escapeHtml(totals[0])+' · '+escapeHtml(totals[1])+' · '+escapeHtml(totals[2])+' &nbsp; | &nbsp; ยอดขายรวม '+escapeHtml(formatBaht(reportSalesValue(rows)))+'</td></tr></tfoot></table></div>';
+      summaryFooter+'</table></div>';
     document.body.appendChild(host);
     var filename='MAXONE_Sales_'+report.from+'_to_'+report.to+'.pdf';
     var options={margin:[6,6,6,6],filename:filename,image:{type:'jpeg',quality:0.98},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',logging:false,scrollX:0,scrollY:0},jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},pagebreak:{mode:['css','legacy']}};
