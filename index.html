@@ -16,7 +16,7 @@
 <body>
 <div class="app">
   <header>
-    <div class="eyebrow">MAXONE · MOBILE SALES <span class="app-version">v0.9.10</span></div>
+    <div class="eyebrow">MAXONE · MOBILE SALES <span class="app-version">v0.9.11</span></div>
     <div class="header-row"><h1>Sales Record</h1><button type="button" id="accountButton" class="account-button">เข้าสู่ระบบ / ซิงก์</button></div>
     <div class="status-row"><span id="networkStatus">● กำลังตรวจสอบเครือข่าย</span><span id="status">● บันทึกในเครื่อง</span></div>
   </header>
@@ -75,7 +75,7 @@
       </section>
       <label for="from">วันที่เริ่มต้น</label><div class="date-field"><input id="from" type="date"><button type="button" id="setMonthStart" aria-label="เลือกวันจันทร์แรกของเดือน" title="วันจันทร์แรกของเดือน">จ.</button></div>
       <label for="to">วันที่สิ้นสุด</label><div class="date-field"><input id="to" type="date"><button type="button" id="setToday" aria-label="เลือกวันที่ปัจจุบัน" title="วันที่ปัจจุบัน">วันนี้</button></div>
-      <div class="date-quick-actions" role="group" aria-label="เลือกช่วงวันที่ด่วน"><button type="button" id="today" class="link">วันนี้</button><button type="button" id="week" class="link">รายสัปดาห์</button></div>
+      <section class="report-controls" aria-label="ตัวเลือกการออกรายงาน"><div class="report-control-row"><strong>เลือกช่วงเวลาอย่างเร็ว:</strong><div class="date-quick-actions" role="group" aria-label="เลือกช่วงวันที่ด่วน"><button type="button" id="today" class="link">วันนี้</button><button type="button" id="week" class="link">รายสัปดาห์</button></div></div><div class="report-control-row report-display-row"><strong>ตัวเลือกแสดงผลรายงาน:</strong><label class="report-check"><input type="checkbox" id="showReportQuantities" checked> จำนวนรวม</label><label class="report-check"><input type="checkbox" id="showReportValue"> มูลค่ารวม</label></div></section>
 
       <button type="button" id="export" class="primary wide">ดาวน์โหลด Excel (.xlsx)</button>
       <button type="button" id="exportPdf" class="secondary wide">พิมพ์ / บันทึก PDF</button>
