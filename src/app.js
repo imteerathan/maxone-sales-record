@@ -529,50 +529,124 @@
     var team = selectedReportTeam();
     var teamTitle = 'แบบฟอร์มสรุปยอดขาย หน่วย' + (team ? team.name : '') + ' เขตกทม.';
     var memberLine = 'ทีม: ' + (team && team.members ? team.members.join(', ') : '');
-    var body = rows.map(function(r) {
-      var cells = [thaiDate(r.date),shopName(r.shopId),reportCell(r.opening_cases),reportCell(r.opening_packs),reportCell(r.opening_loose_bottles),
-        reportCell(r.closing_cases),reportCell(r.closing_packs),reportCell(r.closing_loose_bottles),thaiDate(r.expiryDate),
-        reportCell(r.sales_cases),reportCell(r.sales_packs),reportCell(r.sales_loose_bottles)];
-      return '<tr>'+cells.map(function(v){return '<td>'+escapeHtml(v)+'</td>';}).join('')+'</tr>';
-    }).join('');
-    var displayOptions=reportDisplayOptions();
-    var totals=displayOptions.quantities?salesTotalCells(rows):['','',''];
-    var summaryParts=[];
-    if(displayOptions.quantities) summaryParts.push('รวมยอดขาย');
-    if(displayOptions.value) summaryParts.push('ยอดขายรวม '+formatBaht(reportSalesValue(rows)));
-    var summaryFooter=summaryParts.length?'<tfoot><tr><td colspan="'+(displayOptions.quantities?'9':'12')+'">'+escapeHtml(summaryParts.join('  |  '))+'</td>'+(displayOptions.quantities?'<td>'+escapeHtml(totals[0])+'</td><td>'+escapeHtml(totals[1])+'</td><td>'+escapeHtml(totals[2])+'</td>':'')+'</tr></tfoot>':'';
-    var host=document.createElement('div');
-    host.setAttribute('aria-hidden','true');
-    /* Keep the capture target inside the viewport. html2canvas can return a
-       blank canvas when the source is positioned far outside the viewport. */
-    host.style.cssText='position:fixed;left:0;top:0;width:1050px;background:#fff;z-index:2147483647;pointer-events:none;';
-    host.innerHTML='<style>'+
-      '*{box-sizing:border-box} .maxone-pdf{width:1050px;padding:18px;background:#fff;color:#111;font-family:Arial,Tahoma,sans-serif}'+
-      '.maxone-pdf h1,.maxone-pdf h2{margin:0;text-align:center;font-weight:700}.maxone-pdf h1{font-size:23px;line-height:34px}.maxone-pdf h2{font-size:19px;line-height:34px;font-weight:400}'+
-      '.maxone-pdf table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px}'+
-      '.maxone-pdf th,.maxone-pdf td{border:1px solid #808080;text-align:center;vertical-align:middle;padding:5px 3px;overflow-wrap:anywhere;height:31px}'+
-      '.maxone-pdf thead tr{height:36px}.maxone-pdf thead th{background:#073763;color:#fff;font-size:14px;font-weight:700}.maxone-pdf thead tr.sub th{background:#4a86e8;color:#fff;font-size:13px}'+
-      '.maxone-pdf td:nth-child(2){text-align:left;padding-left:6px}.maxone-pdf tfoot td{height:42px;font-weight:bold;font-size:14px;text-align:center}'+
-      '.maxone-pdf col.a{width:9%}.maxone-pdf col.b{width:22%}.maxone-pdf col.c,.maxone-pdf col.d,.maxone-pdf col.e,.maxone-pdf col.f,.maxone-pdf col.g,.maxone-pdf col.h,.maxone-pdf col.j,.maxone-pdf col.k,.maxone-pdf col.l{width:6%}.maxone-pdf col.i{width:9%}'+
-      '</style><div class="maxone-pdf"><h1>'+escapeHtml(teamTitle)+'</h1><h2>'+escapeHtml(memberLine)+'</h2>'+
-      '<table><colgroup><col class="a"><col class="b"><col class="c"><col class="d"><col class="e"><col class="f"><col class="g"><col class="h"><col class="i"><col class="j"><col class="k"><col class="l"></colgroup>'+
-      '<thead><tr><th rowspan="2">วัน-เดือน-ปี</th><th rowspan="2">ชื่อร้าน/จังหวัด</th><th colspan="3">Stock ตั้งต้น</th><th colspan="3">สต๊อกคงเหลือ</th><th rowspan="2">วันหมดอายุ</th><th colspan="3">ยอดขาย</th></tr>'+
-      '<tr class="sub"><th>ลัง</th><th>แพ็ค</th><th>ขวด</th><th>ลัง</th><th>แพ็ค</th><th>ขวด</th><th>ลัง</th><th>แพ็ค</th><th>ขวด</th></tr></thead><tbody>'+body+'</tbody>'+
-      summaryFooter+'</table></div>';
+    var displayOptions = reportDisplayOptions();
+    var totals = displayOptions.quantities ? salesTotalCells(rows) : ['', '', ''];
+    var summaryParts = [];
+    if (displayOptions.quantities) summaryParts.push('รวมยอดขาย');
+    if (displayOptions.value) summaryParts.push('ยอดขายรวม ' + formatBaht(reportSalesValue(rows)));
+    var summaryFooter = summaryParts.length
+      ? '<tfoot><tr><td colspan="' + (displayOptions.quantities ? '9' : '12') + '">' + escapeHtml(summaryParts.join('  |  ')) + '</td>' +
+        (displayOptions.quantities ? '<td>' + escapeHtml(totals[0]) + '</td><td>' + escapeHtml(totals[1]) + '</td><td>' + escapeHtml(totals[2]) + '</td>' : '') +
+        '</tr></tfoot>'
+      : '';
+    var host = document.createElement('div');
+    host.setAttribute('aria-hidden', 'true');
+    host.style.cssText = 'position:fixed;left:0;top:0;width:1050px;background:#fff;z-index:2147483647;pointer-events:none;';
+    var pageHeight = 1050 * ((210 - 12) / (297 - 12));
+    var styles = '<style>' +
+      '*{box-sizing:border-box} .pdf-document{width:1050px;background:#fff;color:#111;font-family:Arial,Tahoma,sans-serif} .pdf-page{width:1050px;height:' + pageHeight + 'px;padding:12px 14px;background:#fff;overflow:hidden;break-after:page;page-break-after:always;break-inside:avoid;page-break-inside:avoid;position:relative} .pdf-page:last-child{break-after:auto;page-break-after:auto}' +
+      '.maxone-pdf h1,.maxone-pdf h2{margin:0;text-align:center;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.maxone-pdf h1{font-size:21px;line-height:27px}.maxone-pdf h2{font-size:15px;line-height:21px;font-weight:400;margin-bottom:5px}' +
+      '.maxone-pdf table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px;line-height:1.15}' +
+      '.maxone-pdf th,.maxone-pdf td{border:1px solid #808080;text-align:center;vertical-align:middle;padding:3px 2px;overflow-wrap:anywhere;min-height:24px}' +
+      '.maxone-pdf thead tr{height:30px}.maxone-pdf thead th{background:#073763;color:#fff;font-size:12px;font-weight:700}.maxone-pdf thead tr.sub th{background:#4a86e8;color:#fff;font-size:11px}' +
+      '.maxone-pdf td:nth-child(2){text-align:left;padding-left:4px}.maxone-pdf tfoot td{height:32px;font-weight:bold;font-size:11px;text-align:center;white-space:nowrap}' +
+      '.maxone-pdf col.a{width:9%}.maxone-pdf col.b{width:22%}.maxone-pdf col.c,.maxone-pdf col.d,.maxone-pdf col.e,.maxone-pdf col.f,.maxone-pdf col.g,.maxone-pdf col.h,.maxone-pdf col.j,.maxone-pdf col.k,.maxone-pdf col.l{width:6%}.maxone-pdf col.i{width:9%}' +
+      '.maxone-pdf thead{display:table-header-group}.maxone-pdf tfoot{display:table-row-group}.maxone-pdf tr{break-inside:avoid;page-break-inside:avoid}' +
+      '.maxone-pdf.compact h1{font-size:18px;line-height:23px}.maxone-pdf.compact h2{font-size:13px;line-height:18px}.maxone-pdf.compact table{font-size:9px;line-height:1.05}.maxone-pdf.compact th,.maxone-pdf.compact td{padding:2px 1px}.maxone-pdf.compact thead tr{height:25px}.maxone-pdf.compact thead th{font-size:10px}.maxone-pdf.compact thead tr.sub th{font-size:9px}.maxone-pdf.compact tfoot td{font-size:9px;height:27px}' +
+      '</style>';
+    function openPage(compact) {
+      var page = document.createElement('section');
+      page.className = 'pdf-page';
+      page.innerHTML = '<div class="maxone-pdf' + (compact ? ' compact' : '') + '">' +
+        '<h1>' + escapeHtml(teamTitle) + '</h1><h2>' + escapeHtml(memberLine) + '</h2>' +
+        '<table><colgroup><col class="a"><col class="b"><col class="c"><col class="d"><col class="e"><col class="f"><col class="g"><col class="h"><col class="i"><col class="j"><col class="k"><col class="l"></colgroup>' +
+        '<thead><tr><th rowspan="2">วัน-เดือน-ปี</th><th rowspan="2">ชื่อร้าน/จังหวัด</th><th colspan="3">Stock ตั้งต้น</th><th colspan="3">สต๊อกคงเหลือ</th><th rowspan="2">วันหมดอายุ</th><th colspan="3">ยอดขาย</th></tr>' +
+        '<tr class="sub"><th>ลัง</th><th>แพ็ค</th><th>ขวด</th><th>ลัง</th><th>แพ็ค</th><th>ขวด</th><th>ลัง</th><th>แพ็ค</th><th>ขวด</th></tr></thead><tbody></tbody>' +
+        (summaryFooter || '<tfoot><tr><td colspan="12">&nbsp;</td></tr></tfoot>') +
+        '</table></div>';
+      host.querySelector('.pdf-document').appendChild(page);
+      return page;
+    }
+    function rowHtml(r) {
+      var cells = [thaiDate(r.date), shopName(r.shopId), reportCell(r.opening_cases), reportCell(r.opening_packs), reportCell(r.opening_loose_bottles),
+        reportCell(r.closing_cases), reportCell(r.closing_packs), reportCell(r.closing_loose_bottles), thaiDate(r.expiryDate),
+        reportCell(r.sales_cases), reportCell(r.sales_packs), reportCell(r.sales_loose_bottles)];
+      return '<tr>' + cells.map(function (v) { return '<td>' + escapeHtml(v) + '</td>'; }).join('') + '</tr>';
+    }
+    function fits(page) {
+      var pageRect = page.getBoundingClientRect();
+      var tableRect = page.querySelector('table').getBoundingClientRect();
+      return tableRect.bottom <= pageRect.bottom - 30;
+    }
+    host.innerHTML = styles + '<div class="pdf-document"></div>';
     document.body.appendChild(host);
-    var filename='MAXONE_Sales_'+report.from+'_to_'+report.to+'.pdf';
-    var options={margin:[6,6,6,6],filename:filename,image:{type:'jpeg',quality:0.98},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',logging:false,scrollX:0,scrollY:0},jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},pagebreak:{mode:['css','legacy']}};
-    /* host.firstChild is the STYLE element, not the report. Passing it to
-       html2pdf creates a valid PDF container with no visible report content. */
-    var reportElement=host.querySelector('.maxone-pdf');
-    if(!reportElement || !reportElement.querySelector('table tbody tr')) {
-      if(host.parentNode)host.parentNode.removeChild(host);
+    var pages = [];
+    var page = openPage(false);
+    var tbody = page.querySelector('tbody');
+    var pageDays = {};
+    var compact = false;
+    var paginationError = false;
+    for (var rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+      var row = rows[rowIndex];
+      var dateKey = row.date || '';
+      var isNewDay = !pageDays[dateKey];
+      var dayCount = Object.keys(pageDays).length + (isNewDay ? 1 : 0);
+      var tr = document.createElement('tr');
+      tr.innerHTML = rowHtml(row).replace(/^<tr>|<\/tr>$/g, '');
+      tbody.appendChild(tr);
+      if (dayCount > 30 || !fits(page)) {
+        tbody.removeChild(tr);
+        if (!tbody.children.length) {
+          page.querySelector('.maxone-pdf').classList.add('compact');
+          compact = true;
+          tbody.appendChild(tr);
+          if (!fits(page)) { paginationError = true; break; }
+        } else {
+          pages.push(page);
+          page = openPage(compact);
+          tbody = page.querySelector('tbody');
+          pageDays = {};
+          tbody.appendChild(tr);
+          if (!fits(page)) {
+            page.querySelector('.maxone-pdf').classList.add('compact');
+            compact = true;
+            if (!fits(page)) { paginationError = true; break; }
+          }
+        }
+      }
+      pageDays[dateKey] = true;
+    }
+    if (paginationError) {
+      if (host.parentNode) host.parentNode.removeChild(host);
+      showError(new Error('มีแถวรายงานยาวเกินพื้นที่ A4 แม้ปรับขนาดตัวอักษรแล้ว'));
+      return;
+    }
+    pages.push(page);
+    var pageNodes = host.querySelectorAll('.pdf-page');
+    var pageCount = pageNodes.length;
+    Array.prototype.forEach.call(pageNodes, function (node, index) {
+      var heading = document.createElement('div');
+      heading.className = 'pdf-page-number';
+      heading.textContent = 'หน้า ' + (index + 1) + ' / ' + pageCount;
+      heading.style.cssText = 'position:absolute;right:14px;bottom:4px;font:10px Arial,Tahoma,sans-serif;color:#555;';
+      node.appendChild(heading);
+    });
+    var filename = 'MAXONE_Sales_' + report.from + '_to_' + report.to + '.pdf';
+    var options = {
+      margin: [6, 6, 6, 6], filename: filename, image: { type: 'jpeg', quality: 0.98 },
+      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false, scrollX: 0, scrollY: 0 },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
+      pagebreak: { mode: ['css', 'legacy'] }
+    };
+    var reportElement = host.querySelector('.pdf-document');
+    if (!reportElement || !reportElement.querySelector('table tbody tr')) {
+      if (host.parentNode) host.parentNode.removeChild(host);
       showError(new Error('ไม่พบเนื้อหารายงานสำหรับสร้าง PDF'));
       return;
     }
-    var worker=window.html2pdf().set(options).from(reportElement).save();
-    worker.then(function(){if(host.parentNode)host.parentNode.removeChild(host);}).catch(function(error){
-      if(host.parentNode)host.parentNode.removeChild(host);
+    var worker = window.html2pdf().set(options).from(reportElement).save();
+    worker.then(function () { if (host.parentNode) host.parentNode.removeChild(host); }).catch(function (error) {
+      if (host.parentNode) host.parentNode.removeChild(host);
       showError(error || new Error('สร้างไฟล์ PDF ไม่สำเร็จ'));
     });
   }
