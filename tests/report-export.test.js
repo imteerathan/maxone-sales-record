@@ -6,13 +6,21 @@ var reportExport = require('../src/report-export.js');
 
 function formatters() {
   return {
-    thaiDate: function (value) { return value || ''; },
+    thaiDate: reportExport.thaiDate,
     shopName: function (value) { return value || ''; },
     cell: function (value) { return value || ''; },
     unitTotal: function (units) { return Object.keys(units).map(function (key) { return units[key] + ' ' + key; }).join(' '); },
     baht: function (value) { return value.toLocaleString('en-US') + ' บาท'; }
   };
 }
+
+test('shared export dates preserve the Thai Buddhist calendar as literal text', function () {
+  var model = reportExport.buildReportModel([row('2026-12-02', 'ร้าน A', 0, 0, 0)], null, { quantities: true, value: false }, formatters());
+
+  assert.equal(reportExport.thaiDate('2026-12-02'), '02/12/2569');
+  assert.equal(model.rows[0].cells[0], '02/12/2569');
+  assert.equal(reportExport.thaiDate('2026-12-03'), '03/12/2569');
+});
 
 function row(day, shop, cases, packs, bottles) {
   return {
@@ -102,4 +110,5 @@ test('long notes remain attached to their rows across multi-page exports', funct
   assert.equal(pages[0].length, 30);
   assert.equal(pages[1][0].cells[12], source[30].notes);
 });
+
 
