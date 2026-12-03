@@ -88,3 +88,18 @@ test('pagination caps each export sheet at 30 distinct dates and keeps same-day 
   assert.equal(pages[0].length + pages[1].length, source.length);
 });
 
+test('long notes remain attached to their rows across multi-page exports', function () {
+  var source = [];
+  for (var day = 1; day <= 31; day += 1) {
+    var item = row('2026-02-' + String(day).padStart(2, '0'), 'ร้าน ' + day, 0, 0, 0);
+    item.notes = day === 31 ? 'ติดตามการจัดส่ง '.repeat(20) : '';
+    source.push(item);
+  }
+  var model = reportExport.buildReportModel(source, null, { quantities: true, value: true }, formatters());
+  var pages = reportExport.paginateRows(model.rows, reportExport.layout.maxDaysPerPage);
+
+  assert.equal(pages.length, 2);
+  assert.equal(pages[0].length, 30);
+  assert.equal(pages[1][0].cells[12], source[30].notes);
+});
+
