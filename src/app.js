@@ -427,26 +427,8 @@
     return { from: from, to: to, rows: rows };
   }
   function reportCell(v) { return v == null || v === '' || (typeof v === 'number' && v === 0) || (typeof v === 'string' && v.trim() !== '' && Number(v) === 0) ? '' : v; }
-  function reportTotals(rows, key) {
-    return rows.reduce(function (sum, r) { var n = Number(r[key]); return sum + (isFinite(n) ? n : 0); }, 0);
-  }
-  function reportSalesValue(rows) {
-    return reportTotals(rows, 'sales_cases') * 450 + reportTotals(rows, 'sales_packs') * 90;
-  }
   function formatBaht(value) {
     return Number(value || 0).toLocaleString('en-US') + ' บาท';
-  }
-  function salesTotalCells(rows) {
-    var values = {
-      cases: reportTotals(rows, 'sales_cases'),
-      packs: reportTotals(rows, 'sales_packs'),
-      bottles: reportTotals(rows, 'sales_loose_bottles')
-    };
-    return ['cases','packs','bottles'].map(function (key) {
-      var unit = { cases: 0, packs: 0, bottles: 0 };
-      unit[key] = values[key];
-      return values[key] > 0 ? MaxoneStock.formatUnitTotals(unit) : '';
-    });
   }
   function reportDisplayOptions() {
     return { quantities: $('showReportQuantities').checked, value: $('showReportValue').checked };
@@ -454,69 +436,73 @@
   function exportExcel() {
     var report = reportRows();
     if (!report) return;
-    if (!window.XLSX) { window.alert('ยังไม่มีไลบรารี Excel กรุณาเชื่อมต่ออินเทอร์เน็ตแล้วลองใหม่'); return; }
-    var rows = report.rows;
-    var team = selectedReportTeam();
-    var teamTitle = 'แบบฟอร์มสรุปยอดขาย หน่วย' + (team ? team.name : '') + ' เขตกทม.';
-    var memberLine = 'ทีม: ' + (team && team.members ? team.members.join(', ') : '');
-    var aoa = [
-      [teamTitle],
-      [memberLine],
-      ['วัน-เดือน-ปี','ชื่อร้าน/จังหวัด','Stock ตั้งต้น','','','สต๊อกคงเหลือ','','','วันหมดอายุ','ยอดขาย','',''],
-      ['','','ลัง','แพ็ค','ขวด','ลัง','แพ็ค','ขวด','','ลัง','แพ็ค','ขวด']
-    ];
-    rows.forEach(function (r) {
-      aoa.push([
-        r.date ? excelDate(r.date) : '', shopName(r.shopId),
-        reportCell(r.opening_cases), reportCell(r.opening_packs), reportCell(r.opening_loose_bottles),
-        reportCell(r.closing_cases), reportCell(r.closing_packs), reportCell(r.closing_loose_bottles),
-        r.expiryDate ? excelDate(r.expiryDate) : '',
-        reportCell(r.sales_cases), reportCell(r.sales_packs), reportCell(r.sales_loose_bottles)
-      ]);
+    if (!window.ExcelJS) { window.alert('ยังไม่มีไลบรารี Excel กรุณาเชื่อมต่ออินเทอร์เน็ตแล้วลองใหม่'); return; }
+    var shared = window.MaxoneReportExport;
+    var layout = shared.layout;
+    var model = shared.buildReportModel(report.rows, selectedReportTeam(), reportDisplayOptions(), {
+      thaiDate: thaiDate, shopName: shopName, cell: reportCell, unitTotal: function (unit) { return MaxoneStock.formatUnitTotals(unit); }, baht: formatBaht
     });
-    var displayOptions = reportDisplayOptions();
-    var totalRow = aoa.length + 1;
-    var totalCells = displayOptions.quantities ? salesTotalCells(rows) : ['','',''];
-    var summaryParts = [];
-    if (displayOptions.quantities) summaryParts.push('รวมยอดขาย');
-    if (displayOptions.value) summaryParts.push('ยอดขายรวม ' + formatBaht(reportSalesValue(rows)));
-    if (summaryParts.length) aoa.push([summaryParts.join('  |  '),'','','','','','','','',totalCells[0],totalCells[1],totalCells[2]]);
-    var ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws['!merges'] = [
-      {s:{r:0,c:0},e:{r:0,c:11}}, {s:{r:1,c:0},e:{r:1,c:11}},
-      {s:{r:2,c:0},e:{r:3,c:0}}, {s:{r:2,c:1},e:{r:3,c:1}},
-      {s:{r:2,c:2},e:{r:2,c:4}}, {s:{r:2,c:5},e:{r:2,c:7}},
-      {s:{r:2,c:8},e:{r:3,c:8}}, {s:{r:2,c:9},e:{r:2,c:11}}
-    ];
-    if (summaryParts.length) ws['!merges'].push({s:{r:totalRow-1,c:0},e:{r:totalRow-1,c:displayOptions.quantities?8:11}});
-    ws['!cols'] = [{wch:18.6},{wch:53.3},{wch:13},{wch:13},{wch:13},{wch:13},{wch:13},{wch:13},{wch:17.5},{wch:13},{wch:13},{wch:13}];
-    ws['!rows'] = [{hpt:27},{hpt:27},{hpt:27},{hpt:27}].concat(rows.map(function(){return {hpt:23.25};}),[{hpt:31.5}]);
-    ws['!pageSetup'] = { paperSize: 9, orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
-    ws['!pageMargins'] = { left:0.25,right:0.25,top:0.25,bottom:0.25,header:0.1,footer:0.1 };
-    ws['!printOptions'] = { horizontalCentered:true };
-    var border = { top:{style:'thin',color:{rgb:'FF808080'}},bottom:{style:'thin',color:{rgb:'FF808080'}},left:{style:'thin',color:{rgb:'FF808080'}},right:{style:'thin',color:{rgb:'FF808080'}} };
-    function styleRange(r1,r2,c1,c2,style) {
-      for(var r=r1;r<=r2;r++) for(var c=c1;c<=c2;c++) {
-        var ref=XLSX.utils.encode_cell({r:r,c:c});
-        if(!ws[ref]) ws[ref]={t:'s',v:''};
-        ws[ref].s=style;
+    var pages = shared.paginateRows(model.rows, layout.maxDaysPerPage);
+    var groupHeader=Array(12).fill(''), subHeader=Array(12).fill('');
+    layout.headerGroups.forEach(function(group){groupHeader[group.start]=group.label;});
+    layout.subHeaders.forEach(function(label,index){subHeader[layout.subHeaderColumns[index]]=label;});
+    var ExcelJS=window.ExcelJS;
+    var wb=new ExcelJS.Workbook();
+    wb.creator='MAXONE Sales Record';
+    wb.subject='สรุปยอดขาย';
+    pages.forEach(function (pageRows, pageIndex) {
+      var worksheet=wb.addWorksheet(pages.length===1?'สรุปยอดขาย':'หน้า '+(pageIndex+1));
+      worksheet.views=[{state:'normal',showGridLines:false}];
+      worksheet.columns=layout.columnWidths.map(function(width){return {width:width*1.4};});
+      worksheet.pageSetup={paperSize:layout.excelPaperSize,orientation:layout.orientation,fitToPage:true,fitToWidth:1,fitToHeight:1,
+        margins:{left:layout.margins.pageInches,right:layout.margins.pageInches,top:layout.margins.pageInches,bottom:layout.margins.pageInches,header:layout.margins.headerFooterInches,footer:layout.margins.headerFooterInches},horizontalCentered:true,printTitlesRow:'1:4'};
+      worksheet.headerFooter.oddFooter='&Cหน้า &P / &N';
+      worksheet.addRow([model.title]);
+      worksheet.addRow([model.subtitle]);
+      worksheet.addRow(groupHeader);
+      worksheet.addRow(subHeader);
+      worksheet.mergeCells(1,1,1,12);worksheet.mergeCells(2,1,2,12);
+      layout.headerGroups.forEach(function(group){
+        if(group.rowSpan)worksheet.mergeCells(3,group.start+1,4,group.start+1);
+        else if(group.span>1)worksheet.mergeCells(3,group.start+1,3,group.start+group.span);
+      });
+      pageRows.forEach(function (row) {
+        var r=row.source;
+        var excelRow=worksheet.addRow([r.date?excelDate(r.date):'',row.cells[1],row.cells[2],row.cells[3],row.cells[4],row.cells[5],row.cells[6],row.cells[7],r.expiryDate?excelDate(r.expiryDate):'',row.cells[9],row.cells[10],row.cells[11]]);
+        excelRow.height=15;
+        excelRow.eachCell({includeEmpty:true},function(cell,col){
+          cell.font={name:layout.fonts.family,size:layout.excelFonts.body,color:{argb:'FF'+layout.colors.text}};
+          cell.alignment={horizontal:col===2?'left':'center',vertical:'middle',wrapText:true};
+          cell.border={top:{style:'thin',color:{argb:'FF'+layout.colors.border}},bottom:{style:'thin',color:{argb:'FF'+layout.colors.border}},left:{style:'thin',color:{argb:'FF'+layout.colors.border}},right:{style:'thin',color:{argb:'FF'+layout.colors.border}}};
+        });
+        excelRow.getCell(1).numFmt='d/m/yyyy';excelRow.getCell(9).numFmt='d/m/yyyy';
+      });
+      if(model.hasSummary){
+        var summaryRow=worksheet.addRow([model.summaryText,'','','','','','','','',model.options.quantities?model.quantityCells[0]:'',model.options.quantities?model.quantityCells[1]:'',model.options.quantities?model.quantityCells[2]:'']);
+        worksheet.mergeCells(summaryRow.number,1,summaryRow.number,model.summarySpan);
+        summaryRow.height=23;
+        summaryRow.eachCell({includeEmpty:true},function(cell){
+          cell.font={name:layout.fonts.family,size:layout.excelFonts.total,bold:true,color:{argb:'FF'+layout.colors.text}};
+          cell.alignment={horizontal:'center',vertical:'middle',wrapText:true};
+          cell.border={top:{style:'thin',color:{argb:'FF'+layout.colors.border}},bottom:{style:'thin',color:{argb:'FF'+layout.colors.border}},left:{style:'thin',color:{argb:'FF'+layout.colors.border}},right:{style:'thin',color:{argb:'FF'+layout.colors.border}}};
+        });
       }
-    }
-    var titleStyle={font:{name:'Helvetica Neue',sz:18,bold:true},alignment:{horizontal:'center',vertical:'center'},fill:{fgColor:{rgb:'FFFFFFFF'}}};
-    var teamStyle={font:{name:'Segoe UI',sz:18},alignment:{horizontal:'center',vertical:'center'}};
-    var headBlue={font:{name:'Segoe UI',sz:18,bold:true,color:{rgb:'FFFFFFFF'}},fill:{fgColor:{rgb:'FF073763'}},alignment:{horizontal:'center',vertical:'center',wrapText:true},border:border};
-    var subBlue={font:{name:'Segoe UI',sz:18,bold:true,color:{rgb:'FFFFFFFF'}},fill:{fgColor:{rgb:'FF4A86E8'}},alignment:{horizontal:'center',vertical:'center'},border:border};
-    var dataStyle={font:{name:'Arial',sz:11},alignment:{horizontal:'center',vertical:'center'},border:border};
-    var shopStyle={font:{name:'Arial',sz:11},alignment:{horizontal:'left',vertical:'center'},border:border};
-    var totalStyle={font:{name:'Segoe UI',sz:18,bold:true},alignment:{horizontal:'center',vertical:'center'},border:border};
-    styleRange(0,0,0,11,titleStyle); styleRange(1,1,0,11,teamStyle);
-    styleRange(2,3,0,11,headBlue); styleRange(3,3,2,7,subBlue); styleRange(3,3,9,11,subBlue);
-    styleRange(4,rows.length+3,0,11,dataStyle);
-    for(var rr=4;rr<rows.length+4;rr++) ws['B'+(rr+1)].s=shopStyle;
-    if (summaryParts.length) styleRange(totalRow-1,totalRow-1,0,11,totalStyle);
-    for(var dr=5;dr<=rows.length+4;dr++){ if(ws['A'+dr]) ws['A'+dr].z='d/m/yyyy'; if(ws['I'+dr]) ws['I'+dr].z='d/m/yyyy'; }
-    var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'สรุปยอดขาย');
-    XLSX.writeFile(wb,'MAXONE_Sales_'+report.from+'_to_'+report.to+'.xlsx',{cellStyles:true});
+      worksheet.getRow(1).height=22;worksheet.getRow(2).height=16;worksheet.getRow(3).height=21;worksheet.getRow(4).height=19;
+      for(var headerRow=1;headerRow<=4;headerRow++){
+        worksheet.getRow(headerRow).eachCell({includeEmpty:true},function(cell){
+          cell.font={name:layout.fonts.family,size:headerRow===1?layout.excelFonts.title:(headerRow===2?layout.excelFonts.subtitle:(headerRow===3?layout.excelFonts.heading:layout.excelFonts.subheading)),bold:headerRow===1||headerRow>=3,color:{argb:headerRow>=3?'FFFFFFFF':'FF'+layout.colors.text}};
+          cell.alignment={horizontal:'center',vertical:'middle',wrapText:true};
+          if(headerRow>=3){cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+(headerRow===3?layout.colors.primary:layout.colors.secondary)}};cell.border={top:{style:'thin',color:{argb:'FF'+layout.colors.border}},bottom:{style:'thin',color:{argb:'FF'+layout.colors.border}},left:{style:'thin',color:{argb:'FF'+layout.colors.border}},right:{style:'thin',color:{argb:'FF'+layout.colors.border}}};}
+        });
+      }
+      worksheet.pageSetup.printArea='A1:L'+worksheet.rowCount;
+    });
+    wb.xlsx.writeBuffer().then(function(buffer){
+      var blob=new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+      var url=URL.createObjectURL(blob);var link=document.createElement('a');
+      link.href=url;link.download='MAXONE_Sales_'+report.from+'_to_'+report.to+'.xlsx';document.body.appendChild(link);link.click();
+      window.setTimeout(function(){URL.revokeObjectURL(url);document.body.removeChild(link);},1000);
+    }).catch(function(error){showError(error||new Error('สร้างไฟล์ Excel ไม่สำเร็จ'));});
   }
   function exportPdf() {
     var report = reportRows();
@@ -525,18 +511,15 @@
       window.alert('ยังโหลดระบบสร้าง PDF ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองอีกครั้ง');
       return;
     }
+    var shared = window.MaxoneReportExport;
+    var layout = shared.layout;
     var rows = report.rows;
-    var team = selectedReportTeam();
-    var teamTitle = 'แบบฟอร์มสรุปยอดขาย หน่วย' + (team ? team.name : '') + ' เขตกทม.';
-    var memberLine = 'ทีม: ' + (team && team.members ? team.members.join(', ') : '');
-    var displayOptions = reportDisplayOptions();
-    var totals = displayOptions.quantities ? salesTotalCells(rows) : ['', '', ''];
-    var summaryParts = [];
-    if (displayOptions.quantities) summaryParts.push('รวมยอดขาย');
-    if (displayOptions.value) summaryParts.push('ยอดขายรวม ' + formatBaht(reportSalesValue(rows)));
-    var summaryFooter = summaryParts.length
-      ? '<tfoot><tr><td colspan="' + (displayOptions.quantities ? '9' : '12') + '">' + escapeHtml(summaryParts.join('  |  ')) + '</td>' +
-        (displayOptions.quantities ? '<td>' + escapeHtml(totals[0]) + '</td><td>' + escapeHtml(totals[1]) + '</td><td>' + escapeHtml(totals[2]) + '</td>' : '') +
+    var model = shared.buildReportModel(rows, selectedReportTeam(), reportDisplayOptions(), {
+      thaiDate: thaiDate, shopName: shopName, cell: reportCell, unitTotal: function (unit) { return MaxoneStock.formatUnitTotals(unit); }, baht: formatBaht
+    });
+    var summaryFooter = model.hasSummary
+      ? '<tfoot><tr><td colspan="' + model.summarySpan + '">' + escapeHtml(model.summaryText) + '</td>' +
+        (model.options.quantities ? '<td>' + escapeHtml(model.quantityCells[0]) + '</td><td>' + escapeHtml(model.quantityCells[1]) + '</td><td>' + escapeHtml(model.quantityCells[2]) + '</td>' : '') +
         '</tr></tfoot>'
       : '';
     var host = document.createElement('div');
@@ -544,34 +527,31 @@
     host.style.cssText = 'position:fixed;left:0;top:0;width:1050px;background:#fff;z-index:2147483647;pointer-events:none;';
     var pageHeight = 1050 * ((210 - 12) / (297 - 12));
     var styles = '<style>' +
-      '*{box-sizing:border-box} .pdf-document{width:1050px;background:#fff;color:#111;font-family:Arial,Tahoma,sans-serif} .pdf-page{width:1050px;height:' + pageHeight + 'px;padding:12px 14px;background:#fff;overflow:hidden;break-after:page;page-break-after:always;break-inside:avoid;page-break-inside:avoid;position:relative} .pdf-page:last-child{break-after:auto;page-break-after:auto}' +
-      '.maxone-pdf h1,.maxone-pdf h2{margin:0;text-align:center;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.maxone-pdf h1{font-size:21px;line-height:27px}.maxone-pdf h2{font-size:15px;line-height:21px;font-weight:400;margin-bottom:5px}' +
-      '.maxone-pdf table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px;line-height:1.15}' +
-      '.maxone-pdf th,.maxone-pdf td{border:1px solid #808080;text-align:center;vertical-align:middle;padding:3px 2px;overflow-wrap:anywhere;min-height:24px}' +
-      '.maxone-pdf thead tr{height:30px}.maxone-pdf thead th{background:#073763;color:#fff;font-size:12px;font-weight:700}.maxone-pdf thead tr.sub th{background:#4a86e8;color:#fff;font-size:11px}' +
-      '.maxone-pdf td:nth-child(2){text-align:left;padding-left:4px}.maxone-pdf tfoot td{height:32px;font-weight:bold;font-size:11px;text-align:center;white-space:nowrap}' +
-      '.maxone-pdf col.a{width:9%}.maxone-pdf col.b{width:22%}.maxone-pdf col.c,.maxone-pdf col.d,.maxone-pdf col.e,.maxone-pdf col.f,.maxone-pdf col.g,.maxone-pdf col.h,.maxone-pdf col.j,.maxone-pdf col.k,.maxone-pdf col.l{width:6%}.maxone-pdf col.i{width:9%}' +
+      '*{box-sizing:border-box} .pdf-document{width:1050px;background:#fff;color:#' + layout.colors.text + ';font-family:' + layout.fonts.family + ',Tahoma,sans-serif} .pdf-page{width:1050px;height:' + pageHeight + 'px;padding:12px 14px;background:#fff;overflow:hidden;break-after:page;page-break-after:always;break-inside:avoid;page-break-inside:avoid;position:relative} .pdf-page:last-child{break-after:auto;page-break-after:auto}' +
+      '.maxone-pdf h1,.maxone-pdf h2{margin:0;text-align:center;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.maxone-pdf h1{font-size:' + layout.fonts.titlePx + 'px;line-height:27px}.maxone-pdf h2{font-size:' + layout.fonts.subtitlePx + 'px;line-height:21px;font-weight:400;margin-bottom:5px}' +
+      '.maxone-pdf table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:' + layout.fonts.bodyPx + 'px;line-height:1.15}' +
+      '.maxone-pdf th,.maxone-pdf td{border:1px solid #' + layout.colors.border + ';text-align:center;vertical-align:middle;padding:3px 2px;overflow-wrap:anywhere;min-height:24px}' +
+      '.maxone-pdf thead tr{height:30px}.maxone-pdf thead th{background:#' + layout.colors.primary + ';color:#fff;font-size:' + layout.fonts.headingPx + 'px;font-weight:700}.maxone-pdf thead tr.sub th{background:#' + layout.colors.secondary + ';color:#fff;font-size:' + layout.fonts.subheadingPx + 'px}' +
+      '.maxone-pdf td:nth-child(2){text-align:left;padding-left:4px}.maxone-pdf tfoot td{height:32px;font-weight:bold;font-size:' + layout.fonts.bodyPx + 'px;text-align:center;white-space:nowrap}' +
+      '.maxone-pdf col{width:auto}' +
       '.maxone-pdf thead{display:table-header-group}.maxone-pdf tfoot{display:table-row-group}.maxone-pdf tr{break-inside:avoid;page-break-inside:avoid}' +
-      '.maxone-pdf.compact h1{font-size:18px;line-height:23px}.maxone-pdf.compact h2{font-size:13px;line-height:18px}.maxone-pdf.compact table{font-size:9px;line-height:1.05}.maxone-pdf.compact th,.maxone-pdf.compact td{padding:2px 1px}.maxone-pdf.compact thead tr{height:25px}.maxone-pdf.compact thead th{font-size:10px}.maxone-pdf.compact thead tr.sub th{font-size:9px}.maxone-pdf.compact tfoot td{font-size:9px;height:27px}' +
+      '.maxone-pdf.compact h1{font-size:18px;line-height:23px}.maxone-pdf.compact h2{font-size:13px;line-height:18px}.maxone-pdf.compact table{font-size:' + layout.fonts.compactBodyPx + 'px;line-height:1.05}.maxone-pdf.compact th,.maxone-pdf.compact td{padding:2px 1px}.maxone-pdf.compact thead tr{height:25px}.maxone-pdf.compact thead th{font-size:10px}.maxone-pdf.compact thead tr.sub th{font-size:9px}.maxone-pdf.compact tfoot td{font-size:9px;height:27px}' +
       '</style>';
     function openPage(compact) {
       var page = document.createElement('section');
       page.className = 'pdf-page';
       page.innerHTML = '<div class="maxone-pdf' + (compact ? ' compact' : '') + '">' +
-        '<h1>' + escapeHtml(teamTitle) + '</h1><h2>' + escapeHtml(memberLine) + '</h2>' +
-        '<table><colgroup><col class="a"><col class="b"><col class="c"><col class="d"><col class="e"><col class="f"><col class="g"><col class="h"><col class="i"><col class="j"><col class="k"><col class="l"></colgroup>' +
-        '<thead><tr><th rowspan="2">วัน-เดือน-ปี</th><th rowspan="2">ชื่อร้าน/จังหวัด</th><th colspan="3">Stock ตั้งต้น</th><th colspan="3">สต๊อกคงเหลือ</th><th rowspan="2">วันหมดอายุ</th><th colspan="3">ยอดขาย</th></tr>' +
-        '<tr class="sub"><th>ลัง</th><th>แพ็ค</th><th>ขวด</th><th>ลัง</th><th>แพ็ค</th><th>ขวด</th><th>ลัง</th><th>แพ็ค</th><th>ขวด</th></tr></thead><tbody></tbody>' +
+        '<h1>' + escapeHtml(model.title) + '</h1><h2>' + escapeHtml(model.subtitle) + '</h2>' +
+        '<table><colgroup>' + layout.columnWidths.map(function(width){return '<col style="width:' + width + '%">';}).join('') + '</colgroup>' +
+        '<thead><tr>' + layout.headerGroups.map(function(group){return '<th' + (group.rowSpan?' rowspan="'+group.rowSpan+'"':' colspan="'+group.span+'"') + '>' + escapeHtml(group.label) + '</th>';}).join('') + '</tr>' +
+        '<tr class="sub">' + layout.subHeaders.map(function(label){return '<th>' + escapeHtml(label) + '</th>';}).join('') + '</tr></thead><tbody></tbody>' +
         (summaryFooter || '<tfoot><tr><td colspan="12">&nbsp;</td></tr></tfoot>') +
         '</table></div>';
       host.querySelector('.pdf-document').appendChild(page);
       return page;
     }
-    function rowHtml(r) {
-      var cells = [thaiDate(r.date), shopName(r.shopId), reportCell(r.opening_cases), reportCell(r.opening_packs), reportCell(r.opening_loose_bottles),
-        reportCell(r.closing_cases), reportCell(r.closing_packs), reportCell(r.closing_loose_bottles), thaiDate(r.expiryDate),
-        reportCell(r.sales_cases), reportCell(r.sales_packs), reportCell(r.sales_loose_bottles)];
-      return '<tr>' + cells.map(function (v) { return '<td>' + escapeHtml(v) + '</td>'; }).join('') + '</tr>';
+    function rowHtml(row) {
+      return '<tr>' + row.cells.map(function (v) { return '<td>' + escapeHtml(v) + '</td>'; }).join('') + '</tr>';
     }
     function fits(page) {
       var pageRect = page.getBoundingClientRect();
@@ -586,15 +566,15 @@
     var pageDays = {};
     var compact = false;
     var paginationError = false;
-    for (var rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
-      var row = rows[rowIndex];
-      var dateKey = row.date || '';
+    for (var rowIndex = 0; rowIndex < model.rows.length; rowIndex += 1) {
+      var row = model.rows[rowIndex];
+      var dateKey = row.source.date || '';
       var isNewDay = !pageDays[dateKey];
       var dayCount = Object.keys(pageDays).length + (isNewDay ? 1 : 0);
       var tr = document.createElement('tr');
       tr.innerHTML = rowHtml(row).replace(/^<tr>|<\/tr>$/g, '');
       tbody.appendChild(tr);
-      if (dayCount > 30 || !fits(page)) {
+      if (dayCount > layout.maxDaysPerPage || !fits(page)) {
         tbody.removeChild(tr);
         if (!tbody.children.length) {
           page.querySelector('.maxone-pdf').classList.add('compact');
@@ -633,9 +613,9 @@
     });
     var filename = 'MAXONE_Sales_' + report.from + '_to_' + report.to + '.pdf';
     var options = {
-      margin: [6, 6, 6, 6], filename: filename, image: { type: 'jpeg', quality: 0.98 },
+      margin: [layout.margins.pageInches * 25.4, layout.margins.pageInches * 25.4, layout.margins.pageInches * 25.4, layout.margins.pageInches * 25.4], filename: filename, image: { type: 'jpeg', quality: 0.98 },
       html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false, scrollX: 0, scrollY: 0 },
-      jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
+      jsPDF: { unit: 'mm', format: layout.paper, orientation: layout.orientation },
       pagebreak: { mode: ['css', 'legacy'] }
     };
     var reportElement = host.querySelector('.pdf-document');
@@ -989,3 +969,4 @@
     init();
   });
 }());
+
