@@ -200,7 +200,7 @@
     }
     return result;
   }
-  function renderReview(calc,closingUnits){$('review').innerHTML='<div><span>ร้านค้า</span><b>'+escapeHtml(shopName($('shop').value))+'</b></div><div><span>ยอดขาย</span><b>'+unitText(calc.sales)+'</b></div><div><span>Stock คงเหลือ</span><b>'+unitText(closingUnits)+'</b></div><div><span>วันหมดอายุ</span><b>'+escapeHtml(thaiDate($('expiry').value))+'</b></div>';}
+  function renderReview(calc,closingUnits){$('review').innerHTML='<div><span>ร้านค้า</span><b>'+escapeHtml(shopName($('shop').value))+'</b></div><div><span>ยอดขาย</span><b>'+unitText(calc.sales)+'</b></div><div><span>Stock คงเหลือ</span><b>'+unitText(closingUnits)+'</b></div><div><span>วันหมดอายุ</span><b>'+escapeHtml(thaiDate($('expiry').value))+'</b></div><div><span>หมายเหตุ</span><b>'+escapeHtml($('notes').value)+'</b></div>';}
   function calculate(){try{var c=getCalculation();['c','p','b'].forEach(function(id){$('x'+id).disabled=c.enabled;});renderReview(c,c.closing);$('error').classList.add('hidden');return true;}catch(e){$('error').textContent=e.message;$('error').classList.remove('hidden');return false;}}
   function resetForm() {
     editId = null;
@@ -211,6 +211,7 @@
     var now = new Date();
     $('time').value = ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2);
     $('expiry').value = '';
+    $('notes').value = '';
     $('shop').value = '';
     $('closingAuto').checked = false;
     ['vc','vp','vb','xc','xp','xb'].forEach(function (id) { $(id).value = id.charAt(0)==='v' ? 0 : ''; });
@@ -227,7 +228,7 @@
     var queue=action==='delete'?cloudQueueDelete(candidate.id):null;
     return MDB.applyRecordChange(affected,action==='delete'?candidate.id:null,audit,queue).then(refresh);
   }
-  function saveRecord(event){event.preventDefault();try{var shopId=$('shop').value;if(!shopId)throw new Error('กรุณาเลือกร้านค้า');var c=getCalculation(),old=records.filter(function(r){return r.id===editId;})[0]||null,now=Date.now(),row={id:editId||uuid(),shopId:shopId,date:$('date').value,time:$('time').value,transactionAt:transactionTimestamp($('date').value,$('time').value),createdAt:old?old.createdAt:now,updatedAt:now,expiryDate:$('expiry').value||null,stockCalculationEnabled:c.enabled,opening_cases:c.opening.cases,opening_packs:c.opening.packs,opening_loose_bottles:c.opening.bottles,sales_cases:c.sales.cases,sales_packs:c.sales.packs,sales_loose_bottles:c.sales.bottles,closing_cases:c.closing.cases,closing_packs:c.closing.packs,closing_loose_bottles:c.closing.bottles,refill_cases:0,refill_packs:0,refill_loose_bottles:0,openingSeedBottles:0,refillBottles:0,salesBottles:0,closingBottles:0,sourceType:'app',adjustmentReason:null};persistChange(row,old,old?'update':'create').then(function(){resetForm();setStatus('● บันทึกในเครื่องแล้ว',false);window.alert('บันทึกรายการเรียบร้อย');if(session&&navigator.onLine)syncAll();}).catch(showError);}catch(e){showError(e);}}
+  function saveRecord(event){event.preventDefault();try{var shopId=$('shop').value;if(!shopId)throw new Error('กรุณาเลือกร้านค้า');var c=getCalculation(),old=records.filter(function(r){return r.id===editId;})[0]||null,now=Date.now(),row={id:editId||uuid(),shopId:shopId,date:$('date').value,time:$('time').value,transactionAt:transactionTimestamp($('date').value,$('time').value),createdAt:old?old.createdAt:now,updatedAt:now,expiryDate:$('expiry').value||null,notes:$('notes').value,stockCalculationEnabled:c.enabled,opening_cases:c.opening.cases,opening_packs:c.opening.packs,opening_loose_bottles:c.opening.bottles,sales_cases:c.sales.cases,sales_packs:c.sales.packs,sales_loose_bottles:c.sales.bottles,closing_cases:c.closing.cases,closing_packs:c.closing.packs,closing_loose_bottles:c.closing.bottles,refill_cases:0,refill_packs:0,refill_loose_bottles:0,openingSeedBottles:0,refillBottles:0,salesBottles:0,closingBottles:0,sourceType:'app',adjustmentReason:null};persistChange(row,old,old?'update':'create').then(function(){resetForm();setStatus('● บันทึกในเครื่องแล้ว',false);window.alert('บันทึกรายการเรียบร้อย');if(session&&navigator.onLine)syncAll();}).catch(showError);}catch(e){showError(e);}}
   function showError(error) {
     $('error').textContent = error && error.message ? error.message : String(error);
     $('error').classList.remove('hidden');
@@ -242,6 +243,7 @@
     $('date').value = record.date;
     $('time').value = record.time || (record.transactionAt ? (function (d) { return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }(new Date(record.transactionAt))) : '00:00');
     $('expiry').value = record.expiryDate || '';
+    $('notes').value = record.notes || '';
     $('shop').value = record.shopId;
     $('closingAuto').checked=false;
     setUnits('o',{cases:record.opening_cases==null?'':record.opening_cases,packs:record.opening_packs==null?'':record.opening_packs,bottles:record.opening_loose_bottles==null?'':record.opening_loose_bottles});
@@ -433,6 +435,29 @@
   function reportDisplayOptions() {
     return { quantities: $('showReportQuantities').checked, value: $('showReportValue').checked };
   }
+  function paginateExcelRows(rows, model) {
+    var pages = [];
+    var page = [];
+    var days = Object.create(null);
+    var height = 0;
+    var noteWidth = model.columnWidths[12] * 1.4;
+    rows.forEach(function (row) {
+      var day = row.source.date || '';
+      var newDay = !days[day];
+      var rowHeight = Math.max(15, window.MaxoneReportExport.estimateNoteLines(row.source.notes, noteWidth) * 15);
+      if (page.length && newDay && (Object.keys(days).length >= model.layout.maxDaysPerPage || height + rowHeight > 610)) {
+        pages.push(page);
+        page = [];
+        days = Object.create(null);
+        height = 0;
+      }
+      page.push(row);
+      days[day] = true;
+      height += rowHeight;
+    });
+    if (page.length || !pages.length) pages.push(page);
+    return pages;
+  }
   function exportExcel() {
     var report = reportRows();
     if (!report) return;
@@ -442,8 +467,8 @@
     var model = shared.buildReportModel(report.rows, selectedReportTeam(), reportDisplayOptions(), {
       thaiDate: thaiDate, shopName: shopName, cell: reportCell, unitTotal: function (unit) { return MaxoneStock.formatUnitTotals(unit); }, baht: formatBaht
     });
-    var pages = shared.paginateRows(model.rows, layout.maxDaysPerPage);
-    var groupHeader=Array(12).fill(''), subHeader=Array(12).fill('');
+    var pages = paginateExcelRows(model.rows, model);
+    var groupHeader=Array(13).fill(''), subHeader=Array(13).fill('');
     layout.headerGroups.forEach(function(group){groupHeader[group.start]=group.label;});
     layout.subHeaders.forEach(function(label,index){subHeader[layout.subHeaderColumns[index]]=label;});
     var ExcelJS=window.ExcelJS;
@@ -453,7 +478,7 @@
     pages.forEach(function (pageRows, pageIndex) {
       var worksheet=wb.addWorksheet(pages.length===1?'สรุปยอดขาย':'หน้า '+(pageIndex+1));
       worksheet.views=[{state:'normal',showGridLines:false}];
-      worksheet.columns=layout.columnWidths.map(function(width){return {width:width*1.4};});
+      worksheet.columns=model.columnWidths.map(function(width){return {width:width*1.4};});
       worksheet.pageSetup={paperSize:layout.excelPaperSize,orientation:layout.orientation,fitToPage:true,fitToWidth:1,fitToHeight:1,
         margins:{left:layout.margins.pageInches,right:layout.margins.pageInches,top:layout.margins.pageInches,bottom:layout.margins.pageInches,header:layout.margins.headerFooterInches,footer:layout.margins.headerFooterInches},horizontalCentered:true,printTitlesRow:'1:4'};
       worksheet.headerFooter.oddFooter='&Cหน้า &P / &N';
@@ -468,11 +493,11 @@
       });
       pageRows.forEach(function (row) {
         var r=row.source;
-        var excelRow=worksheet.addRow([r.date?excelDate(r.date):'',row.cells[1],row.cells[2],row.cells[3],row.cells[4],row.cells[5],row.cells[6],row.cells[7],r.expiryDate?excelDate(r.expiryDate):'',row.cells[9],row.cells[10],row.cells[11]]);
-        excelRow.height=15;
+        var excelRow=worksheet.addRow([r.date?excelDate(r.date):'',row.cells[1],row.cells[2],row.cells[3],row.cells[4],row.cells[5],row.cells[6],row.cells[7],r.expiryDate?excelDate(r.expiryDate):'',row.cells[9],row.cells[10],row.cells[11],row.cells[12]]);
+        excelRow.height=Math.max(15,shared.estimateNoteLines(r.notes,model.columnWidths[12]*1.4)*15);
         excelRow.eachCell({includeEmpty:true},function(cell,col){
           cell.font={name:layout.fonts.family,size:layout.excelFonts.body,color:{argb:'FF'+layout.colors.text}};
-          cell.alignment={horizontal:col===2?'left':'center',vertical:'middle',wrapText:true};
+          cell.alignment={horizontal:col===2||col===13?'left':'center',vertical:'middle',wrapText:true};
           cell.border={top:{style:'thin',color:{argb:'FF'+layout.colors.border}},bottom:{style:'thin',color:{argb:'FF'+layout.colors.border}},left:{style:'thin',color:{argb:'FF'+layout.colors.border}},right:{style:'thin',color:{argb:'FF'+layout.colors.border}}};
         });
         excelRow.getCell(1).numFmt='d/m/yyyy';excelRow.getCell(9).numFmt='d/m/yyyy';
@@ -495,7 +520,7 @@
           if(headerRow>=3){cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+(headerRow===3?layout.colors.primary:layout.colors.secondary)}};cell.border={top:{style:'thin',color:{argb:'FF'+layout.colors.border}},bottom:{style:'thin',color:{argb:'FF'+layout.colors.border}},left:{style:'thin',color:{argb:'FF'+layout.colors.border}},right:{style:'thin',color:{argb:'FF'+layout.colors.border}}};}
         });
       }
-      worksheet.pageSetup.printArea='A1:L'+worksheet.rowCount;
+      worksheet.pageSetup.printArea='A1:M'+worksheet.rowCount;
     });
     wb.xlsx.writeBuffer().then(function(buffer){
       var blob=new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
@@ -532,7 +557,7 @@
       '.maxone-pdf table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:' + layout.fonts.bodyPx + 'px;line-height:1.15}' +
       '.maxone-pdf th,.maxone-pdf td{border:1px solid #' + layout.colors.border + ';text-align:center;vertical-align:middle;padding:3px 2px;overflow-wrap:anywhere;min-height:24px}' +
       '.maxone-pdf thead tr{height:30px}.maxone-pdf thead th{background:#' + layout.colors.primary + ';color:#fff;font-size:' + layout.fonts.headingPx + 'px;font-weight:700}.maxone-pdf thead tr.sub th{background:#' + layout.colors.secondary + ';color:#fff;font-size:' + layout.fonts.subheadingPx + 'px}' +
-      '.maxone-pdf td:nth-child(2){text-align:left;padding-left:4px}.maxone-pdf tfoot td{height:32px;font-weight:bold;font-size:' + layout.fonts.bodyPx + 'px;text-align:center;white-space:nowrap}' +
+      '.maxone-pdf td:nth-child(2),.maxone-pdf td:nth-child(13){text-align:left;padding-left:4px;white-space:pre-wrap}.maxone-pdf tfoot td{height:32px;font-weight:bold;font-size:' + layout.fonts.bodyPx + 'px;text-align:center;white-space:nowrap}' +
       '.maxone-pdf col{width:auto}' +
       '.maxone-pdf thead{display:table-header-group}.maxone-pdf tfoot{display:table-row-group}.maxone-pdf tr{break-inside:avoid;page-break-inside:avoid}' +
       '.maxone-pdf.compact h1{font-size:18px;line-height:23px}.maxone-pdf.compact h2{font-size:13px;line-height:18px}.maxone-pdf.compact table{font-size:' + layout.fonts.compactBodyPx + 'px;line-height:1.05}.maxone-pdf.compact th,.maxone-pdf.compact td{padding:2px 1px}.maxone-pdf.compact thead tr{height:25px}.maxone-pdf.compact thead th{font-size:10px}.maxone-pdf.compact thead tr.sub th{font-size:9px}.maxone-pdf.compact tfoot td{font-size:9px;height:27px}' +
@@ -542,10 +567,10 @@
       page.className = 'pdf-page';
       page.innerHTML = '<div class="maxone-pdf' + (compact ? ' compact' : '') + '">' +
         '<h1>' + escapeHtml(model.title) + '</h1><h2>' + escapeHtml(model.subtitle) + '</h2>' +
-        '<table><colgroup>' + layout.columnWidths.map(function(width){return '<col style="width:' + width + '%">';}).join('') + '</colgroup>' +
+        '<table><colgroup>' + model.columnWidths.map(function(width){return '<col style="width:' + (width/model.columnWidths.reduce(function(sum,value){return sum+value;},0)*100) + '%">';}).join('') + '</colgroup>' +
         '<thead><tr>' + layout.headerGroups.map(function(group){return '<th' + (group.rowSpan?' rowspan="'+group.rowSpan+'"':' colspan="'+group.span+'"') + '>' + escapeHtml(group.label) + '</th>';}).join('') + '</tr>' +
         '<tr class="sub">' + layout.subHeaders.map(function(label){return '<th>' + escapeHtml(label) + '</th>';}).join('') + '</tr></thead><tbody></tbody>' +
-        (summaryFooter || '<tfoot><tr><td colspan="12">&nbsp;</td></tr></tfoot>') +
+        (summaryFooter || '<tfoot><tr><td colspan="13">&nbsp;</td></tr></tfoot>') +
         '</table></div>';
       host.querySelector('.pdf-document').appendChild(page);
       return page;
@@ -744,7 +769,7 @@
       stock_calculation_enabled:!!record.stockCalculationEnabled,
       opening_seed_bottles:0, opening_bottles:0,
       refill_crates:refill.cases, refill_packs:refill.packs, refill_bottles:refill.bottles,
-      sales_crates:0, sales_bottles:0, stock_adjustment_bottles:0, adjustment_reason:null,
+      sales_crates:0, sales_bottles:0, stock_adjustment_bottles:0, adjustment_reason:record.notes || record.adjustmentReason || null,
       expiry_date:record.expiryDate||null, created_by:userId,
       created_at:toIsoTime(record.createdAt), updated_at:toIsoTime(record.updatedAt||record.createdAt)
     };
@@ -758,7 +783,7 @@
       refill_cases:row.refill_crates, refill_packs:row.refill_packs, refill_loose_bottles:row.refill_bottles,
       stockCalculationEnabled:!!row.stock_calculation_enabled, date:row.sale_date,
       time:row.sale_time||(row.transaction_at?(function(d){return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}(new Date(row.transaction_at))):'00:00'),
-      transactionAt:parseTime(row.transaction_at||row.created_at), expiryDate:row.expiry_date||null, adjustmentReason:row.adjustment_reason||null,
+      transactionAt:parseTime(row.transaction_at||row.created_at), expiryDate:row.expiry_date||null, notes:row.adjustment_reason||'', adjustmentReason:row.adjustment_reason||null,
       createdAt:parseTime(row.created_at), updatedAt:parseTime(row.updated_at), sourceType:'app'
     };
   }
@@ -905,6 +930,7 @@
     $('date').onchange = calculate;
     $('time').onchange = calculate;
     $('closingAuto').onchange = calculate;
+    $('notes').oninput = calculate;
     $('addShop').onclick = addShop;
     $('editShop').onclick = function () { openShopEditor('edit'); };
     $('closeShopEditor').onclick = closeShopEditor;

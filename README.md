@@ -12,7 +12,8 @@ Mobile-first, offline-first sales and stock ledger based on the supplied `ยอ
 - Stock entry no longer includes refill-to-central-stock fields. Saving and deleting a record do not recalculate or rewrite other saved balances.
 - The local record update and audit entry are committed in one IndexedDB transaction. Existing local and Supabase records are not cleared by the v0.9.5 startup path.
 - History defaults to the last 60 days and can show all records.
-- Excel and PDF exports use the supplied 12-column report layout and title `แบบฟอร์มสรุปยอดขาย หน่วยหมอก เขตกทม.`. Sales totals are summed by unit, labeled, and blank for units totaling zero. Excel dates are written in Buddhist Era (พ.ศ.). Internal SalesID is not shown or exported.
+- Excel and PDF exports share the supplied grouped report layout with a far-right Notes column. Long notes wrap; rows stay intact and continue onto additional A4 landscape pages with repeated headers. Sales totals are summed by unit, labeled, and blank for units totaling zero. Excel dates are written in Buddhist Era (พ.ศ.). Internal SalesID is not shown or exported.
+- Notes are saved with local sales records and synced through the existing Supabase text field, without changing the database schema.
 - Local-first storage uses IndexedDB. The app shell and Excel library are cached by the service worker after the first online visit.
 - Supabase email/password authentication and owner-scoped cloud sync are implemented using the project's publishable key and REST/Auth endpoints. No service-role key is present in the client.
 
