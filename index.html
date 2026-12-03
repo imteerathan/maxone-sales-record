@@ -16,7 +16,7 @@
 <body>
 <div class="app">
   <header>
-    <div class="eyebrow">MAXONE · MOBILE SALES <span class="app-version">v0.9.13</span></div>
+    <div class="eyebrow">MAXONE · MOBILE SALES <span class="app-version">v0.9.14</span></div>
     <div class="header-row"><h1>Sales Record</h1><button type="button" id="accountButton" class="account-button">เข้าสู่ระบบ / ซิงก์</button></div>
     <div class="status-row"><span id="networkStatus">● กำลังตรวจสอบเครือข่าย</span><span id="status">● บันทึกในเครื่อง</span></div>
   </header>
@@ -55,7 +55,9 @@
           <div><label>แพ็ค</label><input id="vp" type="number" min="0" step="1" value="0"></div>
           <div><label>ขวด</label><input id="vb" type="number" min="0" step="1" value="0"></div>
         </div>
-        <h2>05 · ตรวจสอบก่อนบันทึก</h2>
+        <h2>05 · หมายเหตุ</h2>
+        <label for="notes">หมายเหตุ (ไม่บังคับ)</label><textarea id="notes" rows="3" placeholder="พิมพ์หมายเหตุเพิ่มเติม"></textarea>
+        <h2>06 · ตรวจสอบก่อนบันทึก</h2>
         <div class="review" id="review"></div>
         <p id="error" class="error hidden"></p>
         <div class="actions"><button type="button" id="reset" class="secondary">ล้างฟอร์ม</button><button type="submit" class="primary" id="save">บันทึกยอดขาย</button></div>

@@ -28,7 +28,9 @@ Push local records and pending tombstones when the app opens and when the browse
 
 ## Export
 
-Excel and PDF exports preserve the supplied 12-column grouped table layout. Sales totals are summed by unit and displayed with unit labels; zero totals are left blank. Internal SalesID is not displayed or exported.
+Excel and PDF exports use one shared 13-column grouped table model, with Notes as the far-right column. Notes wrap inside the bounded responsive column width; wrapped rows stay together and page headers repeat. A4 landscape reports keep the 30-distinct-date limit and move complete rows to additional pages as needed. Sales totals are summed by unit and displayed with unit labels; zero totals are left blank. Internal SalesID is not displayed or exported.
+
+Notes are saved on each local IndexedDB sales record. Cloud sync stores them in the existing `adjustment_reason` text column to avoid a schema change; the browser maps that value back to the local note field.
 
 ## Workbook boundary
 

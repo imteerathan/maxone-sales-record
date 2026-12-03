@@ -1,4 +1,4 @@
-var CACHE = 'maxone-sales-v22-v013';
+var CACHE = 'maxone-sales-v23-v014';
 var FILES = [
   './', './index.html', './manifest.webmanifest', './src/app.css',
   './src/stock-engine.js', './src/db.js', './src/report-export.js', './src/app.js',
