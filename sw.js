@@ -1,13 +1,13 @@
-var CACHE = 'maxone-sales-v21-v012';
+var CACHE = 'maxone-sales-v22-v013';
 var FILES = [
   './', './index.html', './manifest.webmanifest', './src/app.css',
-  './src/stock-engine.js', './src/db.js', './src/app.js',
+  './src/stock-engine.js', './src/db.js', './src/report-export.js', './src/app.js',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'
 ];
 self.addEventListener('install', function (event) {
   event.waitUntil(caches.open(CACHE).then(function (cache) {
     return cache.addAll(FILES).then(function () {
-      return cache.add('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js').catch(function () {});
+      return cache.add('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js').catch(function () {});
     });
   }).then(function () { return self.skipWaiting(); }));
 });
@@ -32,3 +32,4 @@ self.addEventListener('fetch', function (event) {
     }));
   }
 });
+
