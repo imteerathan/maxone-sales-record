@@ -50,6 +50,13 @@
     }, 0);
   }
 
+  function thaiDate(isoDate) {
+    if (!isoDate) return '';
+    var parts = String(isoDate).split('-');
+    if (parts.length !== 3) return String(isoDate);
+    return parts[2] + '/' + parts[1] + '/' + (Number(parts[0]) + 543);
+  }
+
   function buildReportModel(rows, team, options, formatters) {
     var quantities = !!options.quantities;
     var value = !!options.value;
@@ -111,8 +118,9 @@
     return pages;
   }
 
-  var api = { layout: layout, buildReportModel: buildReportModel, paginateRows: paginateRows, estimateNoteLines: estimateNoteLines };
+  var api = { layout: layout, buildReportModel: buildReportModel, paginateRows: paginateRows, estimateNoteLines: estimateNoteLines, thaiDate: thaiDate };
   root.MaxoneReportExport = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
+
 
