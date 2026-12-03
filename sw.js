@@ -1,4 +1,4 @@
-var CACHE = 'maxone-sales-v23-v014';
+var CACHE = 'maxone-sales-v24-v0914-critical';
 var FILES = [
   './', './index.html', './manifest.webmanifest', './src/app.css',
   './src/stock-engine.js', './src/db.js', './src/report-export.js', './src/app.js',
@@ -32,4 +32,5 @@ self.addEventListener('fetch', function (event) {
     }));
   }
 });
+
 

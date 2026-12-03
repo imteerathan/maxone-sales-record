@@ -13,6 +13,17 @@ create table public.shops (
 );
 create unique index shops_owner_name_unique on public.shops (created_by, lower(trim(name)));
 
+create table public.report_teams (
+  id uuid primary key,
+  name text not null check (length(trim(name)) > 0),
+  members jsonb not null default '[]'::jsonb check (jsonb_typeof(members) = 'array'),
+  is_active boolean not null default true,
+  created_by uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index report_teams_name_idx on public.report_teams (lower(trim(name)));
+
 create table public.sales_records (
   id uuid primary key default gen_random_uuid(),
   shop_id uuid not null references public.shops(id) on delete restrict,
@@ -70,6 +81,7 @@ for each row execute function public.set_updated_at();
 revoke all on function public.set_updated_at() from public, anon, authenticated;
 
 alter table public.shops enable row level security;
+alter table public.report_teams enable row level security;
 alter table public.sales_records enable row level security;
 alter table public.sync_tombstones enable row level security;
 
@@ -80,6 +92,15 @@ with check ((select auth.uid()) = created_by);
 create policy "owner can update own shops" on public.shops for update to authenticated
 using ((select auth.uid()) = created_by) with check ((select auth.uid()) = created_by);
 create policy "owner can delete own shops" on public.shops for delete to authenticated
+using ((select auth.uid()) = created_by);
+
+create policy "owner can read own report teams" on public.report_teams for select to authenticated
+using ((select auth.uid()) = created_by);
+create policy "owner can insert own report teams" on public.report_teams for insert to authenticated
+with check ((select auth.uid()) = created_by);
+create policy "owner can update own report teams" on public.report_teams for update to authenticated
+using ((select auth.uid()) = created_by) with check ((select auth.uid()) = created_by);
+create policy "owner can delete own report teams" on public.report_teams for delete to authenticated
 using ((select auth.uid()) = created_by);
 
 create policy "owner can read own sales records" on public.sales_records for select to authenticated
@@ -108,7 +129,9 @@ with check ((select auth.uid()) = created_by);
 create policy "owner can update own tombstones" on public.sync_tombstones for update to authenticated
 using ((select auth.uid()) = created_by) with check ((select auth.uid()) = created_by);
 
-revoke all on public.shops, public.sales_records, public.sync_tombstones from anon, public;
+revoke all on public.shops, public.report_teams, public.sales_records, public.sync_tombstones from anon, public;
 grant select, insert, update, delete on public.shops, public.sales_records to authenticated;
+grant select, insert, update, delete on public.report_teams to authenticated;
 grant select, insert, update on public.sync_tombstones to authenticated;
 grant usage on schema public to authenticated;
+

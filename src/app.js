@@ -10,6 +10,8 @@
   var allMode = false;
   var session = null;
   var syncBusy = false;
+  var syncPending = false;
+  var reportTeamsCloudAvailable = true;
   var shopEditorMode = 'edit';
   var API_URL = 'https://dbyedilzgeuksjznnyhe.supabase.co';
   var API_KEY = 'sb_publishable_5U54VRoyr5LtWdEBh86J5A_rWxtMfzn';
@@ -29,9 +31,7 @@
     return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
   }
   function thaiDate(s) {
-    if (!s) return '';
-    var a = s.split('-');
-    return a[2] + '/' + a[1] + '/' + (Number(a[0]) + 543);
+    return window.MaxoneReportExport.thaiDate(s);
   }
   function toIsoTime(ms) { return new Date(ms || Date.now()).toISOString(); }
   function parseTime(value) { var t = Date.parse(value || ''); return isNaN(t) ? 0 : t; }
@@ -75,8 +75,8 @@
       shops = data[0];
       records = data[1];
       reportTeams = data[2] || [];
-      if (!reportTeams.length) {
-        var seedTeam = { id: uuid(), name: 'หมอก', members: ['หมอก','อาม','กุ๊กไก่','อาชิ'], createdAt: Date.now(), updatedAt: Date.now() };
+      if (!reportTeams.some(function (team) { return team.isActive !== false; })) {
+        var seedTeam = { id: 'b81aa631-07ad-4ba2-95ca-1a1bf3940914', name: 'หมอก', members: ['หมอก','อาม','กุ๊กไก่','อาชิ'], isActive: true, createdAt: Date.UTC(2026, 0, 1), updatedAt: Date.UTC(2026, 0, 1) };
         return MDB.write('reportTeams', seedTeam).then(function () { return refresh(); });
       }
       populateReportTeams();
@@ -91,21 +91,25 @@
     });
   }
   function selectedReportTeam() {
-    return reportTeams.filter(function (team) { return team.id === selectedReportTeamId; })[0] || reportTeams[0] || null;
+    var active = reportTeams.filter(function (team) { return team.isActive !== false; });
+    return active.filter(function (team) { return team.id === selectedReportTeamId; })[0] || active[0] || null;
   }
   function populateReportTeams() {
     var select = $('reportTeam');
     if (!select) return;
     var previous = selectedReportTeamId || window.localStorage.getItem('maxone-report-team-id') || select.value;
     select.innerHTML = '<option value="">เลือกหน่วย</option>';
-    reportTeams.slice().sort(function(a,b){return a.name.localeCompare(b.name,'th');}).forEach(function(team){select.add(new Option(team.name,team.id));});
-    selectedReportTeamId = reportTeams.some(function(team){return team.id===previous;}) ? previous : (reportTeams[0] ? reportTeams[0].id : '');
+    var activeTeams = reportTeams.filter(function(team){return team.isActive !== false;});
+    activeTeams.slice().sort(function(a,b){return a.name.localeCompare(b.name,'th');}).forEach(function(team){select.add(new Option(team.name,team.id));});
+    selectedReportTeamId = activeTeams.some(function(team){return team.id===previous;}) ? previous : (activeTeams[0] ? activeTeams[0].id : '');
     select.value = selectedReportTeamId;
     if (selectedReportTeamId) window.localStorage.setItem('maxone-report-team-id',selectedReportTeamId);
     renderSelectedMembers();
   }
   function persistReportTeams() {
-    return MDB.write('reportTeams', reportTeams).then(function(){populateReportTeams();});
+    return MDB.write('reportTeams', reportTeams).then(function(){populateReportTeams();}).then(function(){
+      if (session && navigator.onLine) return syncAll();
+    });
   }
   function renderSelectedMembers() {
     var team = selectedReportTeam();
@@ -131,7 +135,7 @@
   }
   function renderReportTeamChoices() {
     var q=$('reportTeamSearch').value.trim().toLowerCase();
-    var matches=reportTeams.filter(function(t){return t.name.toLowerCase().indexOf(q)>=0;});
+    var matches=reportTeams.filter(function(t){return t.isActive !== false && t.name.toLowerCase().indexOf(q)>=0;});
     $('reportTeamChoices').innerHTML=matches.map(function(t){
       return '<div class="shop-choice-row"><button type="button" class="shop-choice-delete" data-team-delete="'+escapeHtml(t.id)+'">ลบ</button><button type="button" class="shop-choice-select" data-team-edit="'+escapeHtml(t.id)+'"><span>'+escapeHtml(t.name)+'</span><small>เลือกแก้ไข</small></button></div>';
     }).join('') || '<div class="empty">ไม่พบหน่วย</div>';
@@ -147,9 +151,9 @@
   }
   function deleteReportTeam(id) {
     var team=reportTeams.filter(function(t){return t.id===id;})[0]; if(!team)return;
-    if(reportTeams.length===1){$('reportTeamMessage').textContent='ต้องมีอย่างน้อย 1 หน่วย ไม่สามารถลบหน่วยสุดท้ายได้';return;}
+    if(reportTeams.filter(function(t){return t.isActive !== false;}).length===1){$('reportTeamMessage').textContent='ต้องมีอย่างน้อย 1 หน่วย ไม่สามารถลบหน่วยสุดท้ายได้';return;}
     if(!window.confirm('ยืนยันลบหน่วย "'+team.name+'"?'))return;
-    reportTeams=reportTeams.filter(function(t){return t.id!==id;});
+    reportTeams=reportTeams.map(function(t){return t.id===id?Object.assign({},t,{isActive:false,updatedAt:Date.now()}):t;});
     persistReportTeams().then(function(){setStatus('● ลบหน่วยแล้ว',false);renderReportTeamChoices();}).catch(showError);
   }
   function openMemberEditor() {
@@ -417,10 +421,6 @@
     $('from').value = formatLocalDate(monday);
     $('to').value = formatLocalDate(saturday);
   }
-  function excelDate(isoDate) {
-    var parts = isoDate.split('-');
-    return new Date(Number(parts[0]) + 543, Number(parts[1]) - 1, Number(parts[2]));
-  }
   function reportRows() {
     var from = $('from').value, to = $('to').value;
     if (!from || !to || from > to) { window.alert('กรุณาเลือกช่วงวันที่ให้ถูกต้อง'); return null; }
@@ -493,14 +493,13 @@
       });
       pageRows.forEach(function (row) {
         var r=row.source;
-        var excelRow=worksheet.addRow([r.date?excelDate(r.date):'',row.cells[1],row.cells[2],row.cells[3],row.cells[4],row.cells[5],row.cells[6],row.cells[7],r.expiryDate?excelDate(r.expiryDate):'',row.cells[9],row.cells[10],row.cells[11],row.cells[12]]);
+        var excelRow=worksheet.addRow([row.cells[0],row.cells[1],row.cells[2],row.cells[3],row.cells[4],row.cells[5],row.cells[6],row.cells[7],row.cells[8],row.cells[9],row.cells[10],row.cells[11],row.cells[12]]);
         excelRow.height=Math.max(15,shared.estimateNoteLines(r.notes,model.columnWidths[12]*1.4)*15);
         excelRow.eachCell({includeEmpty:true},function(cell,col){
           cell.font={name:layout.fonts.family,size:layout.excelFonts.body,color:{argb:'FF'+layout.colors.text}};
           cell.alignment={horizontal:col===2||col===13?'left':'center',vertical:'middle',wrapText:true};
           cell.border={top:{style:'thin',color:{argb:'FF'+layout.colors.border}},bottom:{style:'thin',color:{argb:'FF'+layout.colors.border}},left:{style:'thin',color:{argb:'FF'+layout.colors.border}},right:{style:'thin',color:{argb:'FF'+layout.colors.border}}};
         });
-        excelRow.getCell(1).numFmt='d/m/yyyy';excelRow.getCell(9).numFmt='d/m/yyyy';
       });
       if(model.hasSummary){
         var summaryRow=worksheet.addRow([model.summaryText,'','','','','','','','',model.options.quantities?model.quantityCells[0]:'',model.options.quantities?model.quantityCells[1]:'',model.options.quantities?model.quantityCells[2]:'']);
@@ -790,16 +789,81 @@
   function cloudShopToLocal(row) {
     return { id: row.id, name: row.name, isActive: true, createdAt: parseTime(row.created_at), updatedAt: parseTime(row.updated_at) };
   }
+  function localReportTeamToCloud(team, userId, id) {
+    return {
+      id: id || team.id,
+      name: team.name,
+      members: team.members || [],
+      is_active: team.isActive !== false,
+      created_by: userId,
+      created_at: toIsoTime(team.createdAt),
+      updated_at: toIsoTime(team.updatedAt || team.createdAt)
+    };
+  }
+  function cloudReportTeamToLocal(row) {
+    return {
+      id: row.id, name: row.name, members: row.members || [], isActive: row.is_active !== false,
+      createdAt: parseTime(row.created_at), updatedAt: parseTime(row.updated_at)
+    };
+  }
+  function syncReportTeams(localTeams, remoteTeams, active, userId) {
+    var remoteById = {}, remoteByName = {};
+    remoteTeams.forEach(function (team) {
+      remoteById[team.id] = team;
+      remoteByName[String(team.name || '').trim().toLowerCase()] = team;
+    });
+    var localIds = Object.create(null), localNames = Object.create(null), work = Promise.resolve();
+    localTeams.forEach(function (team) {
+      var nameKey = String(team.name || '').trim().toLowerCase();
+      var remote = remoteById[team.id] || remoteByName[nameKey];
+      if (!remote) {
+        localIds[team.id] = true;
+        localNames[nameKey] = true;
+        work = work.then(function () {
+          return dbRequest('report_teams', 'POST', 'on_conflict=id', [localReportTeamToCloud(team, userId)], active, 'resolution=merge-duplicates,return=minimal');
+        });
+        return;
+      }
+      localIds[remote.id] = true;
+      localNames[nameKey] = true;
+      var localUpdatedAt = Number(team.updatedAt || team.createdAt || 0);
+      var isDefaultSeed = nameKey === 'หมอก' && JSON.stringify(team.members || []) === JSON.stringify(['หมอก','อาม','กุ๊กไก่','อาชิ']);
+      if (isDefaultSeed) localUpdatedAt = Date.UTC(2026, 0, 1);
+      if (localUpdatedAt > parseTime(remote.updated_at)) {
+        work = work.then(function () {
+          return dbRequest('report_teams', 'POST', 'on_conflict=id', [localReportTeamToCloud(team, userId, remote.id)], active, 'resolution=merge-duplicates,return=minimal')
+            .then(function () {
+              var canonical = Object.assign({}, team, { id: remote.id });
+              if (remote.id !== team.id) return MDB.del('reportTeams', team.id).then(function () { return MDB.write('reportTeams', canonical); });
+              return MDB.write('reportTeams', canonical);
+            });
+        });
+      } else {
+        work = work.then(function () {
+          var canonical = cloudReportTeamToLocal(remote);
+          if (remote.id !== team.id) return MDB.del('reportTeams', team.id).then(function () { return MDB.write('reportTeams', canonical); });
+          return MDB.write('reportTeams', canonical);
+        });
+      }
+    });
+    remoteTeams.forEach(function (team) {
+      var nameKey = String(team.name || '').trim().toLowerCase();
+      if (!localIds[team.id] && !localNames[nameKey]) {
+        work = work.then(function () { return MDB.write('reportTeams', cloudReportTeamToLocal(team)); });
+      }
+    });
+    return work;
+  }
   function syncAll() {
-    if (syncBusy) return Promise.resolve();
+    if (syncBusy) { syncPending = true; return Promise.resolve(); }
     if (!navigator.onLine) { setStatus('● ออฟไลน์: เก็บข้อมูลในเครื่อง', false); return Promise.resolve(); }
     syncBusy = true;
     setStatus('● กำลังซิงก์...', false);
     return validSession().then(function (active) {
       if (!active) throw new Error('กรุณาเข้าสู่ระบบก่อนซิงก์');
       var userId = active.user.id;
-      return Promise.all([MDB.all('shops'), MDB.all('records'), MDB.all('syncQueue')]).then(function (local) {
-        var localShops = local[0], localRecords = local[1], queue = local[2];
+      return Promise.all([MDB.all('shops'), MDB.all('records'), MDB.all('syncQueue'), MDB.all('reportTeams')]).then(function (local) {
+        var localShops = local[0], localRecords = local[1], queue = local[2], localTeams = local[3];
         var deletes = queue.filter(function (item) { return item.op === 'delete' && item.entity === 'record'; });
         var chain = Promise.resolve();
         deletes.forEach(function (item) {
@@ -813,10 +877,22 @@
           return Promise.all([
             dbRequest('shops', 'GET', 'select=id,name,created_by,created_at,updated_at&order=created_at.asc', null, active),
             dbRequest('sales_records', 'GET', 'select=*&order=transaction_at.asc,created_at.asc,id.asc', null, active),
-            dbRequest('sync_tombstones', 'GET', 'select=entity,entity_id,deleted_at&entity=eq.record', null, active)
+            dbRequest('sync_tombstones', 'GET', 'select=entity,entity_id,deleted_at&entity=eq.record', null, active),
+            dbRequest('report_teams', 'GET', 'select=*&order=created_at.asc', null, active).then(function (rows) {
+              return { available: true, rows: rows || [] };
+            }).catch(function (error) {
+              var message = String(error && error.message || error);
+              if (message.indexOf('report_teams') >= 0 && (message.indexOf('PGRST205') >= 0 || message.indexOf('schema cache') >= 0 || message.indexOf('does not exist') >= 0)) {
+                return { available: false, rows: [] };
+              }
+              throw error;
+            })
           ]);
         }).then(function (remote) {
           var remoteShops = remote[0] || [], remoteRecords = remote[1] || [], tombstones = remote[2] || [];
+          var teamResult = remote[3] || { available: false, rows: [] };
+          var remoteTeams = teamResult.rows;
+          reportTeamsCloudAvailable = teamResult.available;
           var deleted = {};
           tombstones.forEach(function (item) { deleted[item.entity_id] = true; });
           var pendingDeleteIds = {};
@@ -869,6 +945,8 @@
             var cleanup = deletes.map(function (item) { return MDB.del('syncQueue', item.id); });
             return Promise.all(cleanup);
           }).then(function () {
+            return teamResult.available ? syncReportTeams(localTeams, remoteTeams, active, userId) : null;
+          }).then(function () {
             /* v0.4 stores independent unit balances as entered. Never run the legacy
                bottle-conversion ledger across these rows during synchronization. */
             return Promise.resolve();
@@ -876,15 +954,19 @@
         }).then(function () { return refresh(); });
       });
     }).then(function () {
-      setStatus('● ซิงก์แล้ว · ' + new Date().toLocaleTimeString('th-TH'), false);
-      $('authMessage').textContent = 'ข้อมูลในเครื่องและ Cloud ตรงกันแล้ว';
+      setStatus(reportTeamsCloudAvailable ? '● ซิงก์แล้ว · ' + new Date().toLocaleTimeString('th-TH') : '● ซิงก์ยอดขายแล้ว · รอเปิดใช้การซิงก์ตัวเลือกหน่วย', false);
+      $('authMessage').textContent = reportTeamsCloudAvailable ? 'ข้อมูลในเครื่องและ Cloud ตรงกันแล้ว' : 'ยอดขายซิงก์แล้ว แต่ตัวเลือกหน่วยยังไม่ได้ซิงก์ไป Cloud';
       return true;
     }).catch(function (error) {
       setStatus('● ซิงก์ไม่สำเร็จ · ข้อมูลยังอยู่ในเครื่อง', true);
       $('authMessage').textContent = error.message;
       $('authMessage').className = 'error';
       return false;
-    }).then(function (synced) { syncBusy = false; return synced; });
+    }).then(function (synced) {
+      syncBusy = false;
+      if (syncPending) { syncPending = false; return syncAll(); }
+      return synced;
+    });
   }
 
   function seedDefaultShops() {
@@ -995,4 +1077,5 @@
     init();
   });
 }());
+
 
